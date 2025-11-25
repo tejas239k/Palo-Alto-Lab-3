@@ -1,0 +1,275 @@
+PALO ALTO LAB-3 SNAT/DNAT
+
+
+Palo Alto management port
+configure 
+set deviceconfig system type static
+set deviceconfig system ip-address 192.168.10.10 netmask 255.255.255.0
+commit
+show interface management
+
+After that go to the management window and login PALO ALTO with new credentials.
+Management Window: 192.168.10.1 255.255.255.0
+
+SNAT: Source Nat is security technique used to hide the private source IP address from the Internet by translating it into a public IP provided by the ISP. Also we cannot use the private IP address to access the Internet as it is not routable.
+
+After you log in to palo alto
+
+go to network tab
+interfaces
+ethernet1/1
+Interface Name: ethernet1/1
+Interface Type: Layer3
+Config
+Virtual Router: default
+Security Zone: Inside
+IPv4
+IP
+Add
+192.168.20.10/24
+press ok
+
+go to policies tab
+Security
+Add
+General
+Name: Inside-to-Outside
+Source
+Source Zone
+Add
+Inside
+Destination
+Destination Zone
+Add
+Outside
+press ok
+NAT
+Add
+General
+Name: Inside-to-Outside-Policy
+Original Packet
+Source Zone
+Add
+Inside
+Destination Zone
+Outside
+Source Address 
+Add
+192.168.20.0/24
+Translated Packet
+Source Address Translation
+Translation Type: Dynamic IP and Port
+Address Type: Interface Address
+Interface: ethernet1/2
+press ok
+COMMIT
+
+go to client machine INSIDE ZONE
+open browser 
+if the internet is working then ip private is translated into public ip and thus SNAT is working!!
+
+DNAT: DNAT is another technique which is used to translate the destination address.DNAT is basically used when anyone on the Internet wants to communicate with the public facing internal servers that are situated in the DMZ Zone or Extranet Zone.
+
+
+After you log in to palo alto
+
+go to network tab
+Interfaces
+ethernet1/2
+(In our lab this interface is facing the internet so we have to configure it as a DHCP client)
+Interface Name: ethernet1/2
+Interface Type: Layer3
+Config
+Virtual Router: default
+Security Zone: Outside
+IPv4
+Type: DHCP Client
+press ok
+
+ethernet1/3
+(In our lab this interface is facing the DMZ Zone where the public facing servers are situated)
+Interface Name: ethernet1/3
+Interface Type: Layer3
+Config
+Virtual Router: default
+Security Zone: DMZ
+IPv4
+IP
+Add
+172.16.1.10/24
+press ok
+
+
+
+go to policies tab
+Security
+Add
+General
+Name: DNAT-STATIC-POLICY
+Source
+Source Zone
+Add
+outside
+Destination
+Destination Zone
+Add
+DMZ
+Destination Address
+10.0.5.155
+press ok
+NAT
+Add
+General
+Name: DNAT-STATIC
+Original Packet
+Source Zone
+Add
+Outside
+Destination Zone
+Outside
+Destination Address 
+Add
+10.0.5.155
+Translated Packet
+Destination Address Translation
+Translation Type: Static IP
+Translated Address: 172.16.1.12
+press ok
+COMMIT
+
+
+go to Server2
+enable
+configure terminal
+hostname Server2
+interface gig0/0
+ip address 172.16.1.12 255.255.255.0
+no shutdown
+exit
+(Give a default route any device with any ip address and any subnet mask the next-hop should be 172.16.1.10)
+ip route 0.0.0.0 0.0.0.0 172.16.1.10
+
+Also to access the server2 from the client on the interner configure
+ip http server
+ip http authentication local
+username cisco privilege 15 password cisco
+
+
+NAT
+Add
+General
+Name: DNAT-Dynamic
+Original Packet
+Source Zone
+Add
+Outside
+Destination Zone
+Outside
+Destination Address 
+Add
+10.0.5.155
+Translated Packet
+Destination Address Translation
+Translation Type: Dynamic IP(with session destribution)
+Translated Address: Server1-Server2
+Translated Port: 80
+Session Distribution Method: Round Robin
+press ok
+COMMIT
+
+
+
+go to client on the internet
+host 10.0.2.252/8
+go to the browser and ping
+10.0.5.155
+Sign in with username and password and you'll enter server2
+
+go to Server1
+enable
+configure terminal
+hostname Server1
+interface gig0/0
+ip address 172.16.1.11 255.255.255.0
+no shutdown
+exit
+(Give a default route any device with any ip address and any subnet mask the next-hop should be 172.16.1.10)
+ip route 0.0.0.0 0.0.0.0 172.16.1.10
+
+Also to access the server1 from the client on the internet configure
+ip http server
+ip http authentication local
+username cisco privilege 15 password cisco
+
+
+now go to putty on the managament window and check the translation happening for both SNAT and DNAT
+
+PORT-FORWARDING
+go to objects
+Services
+Add
+Name: TCP-80
+Destination Port: 80
+press ok
+Add
+Name: TCP-8000
+Destination Port: 8000
+press ok
+go to policies
+General
+Name: DNAT-STATIC-PORT-FW
+Source
+Source Zone
+Add
+outside
+Destination
+Destination Zone
+Add
+DMZ
+Destination Address
+10.0.5.155
+press ok
+Service/URL category
+Service
+Add
+TCP-8000
+press ok
+NAT
+Add
+General
+Name: DNAT-PORT-FW
+Original Packet
+Source Zone
+Add
+Outside
+Destination Zone
+Outside
+Service
+TCP-8000
+Destination Address 
+Add
+10.0.5.155
+Translated Packet
+Destination Address Translation
+Translation Type: Static IP
+Translated Address: Server1
+Translated Port: 80
+press ok
+COMMIT
+
+
+go to client on the internet
+host 10.0.2.252/8
+open two browsers and ping
+10.0.5.155 
+Sign in with username and password and you'll enter server1 in one browser and server2 in another!!
+
+
+go to client on the internet
+host 10.0.2.252/8
+open two browsers and ping
+10.0.5.155:8000
+Sign in with username and password and you'll enter server1 with port translated to :80
+
+Done!!
+
